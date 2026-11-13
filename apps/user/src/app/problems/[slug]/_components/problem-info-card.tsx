@@ -1,33 +1,18 @@
 "use client";
 
-import { getTestcasesByProblemID } from "@/lib/testcase";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { useQuery } from "@tanstack/react-query";
+import { AlertCircle, Check, ExternalLink, Hourglass, X } from "lucide-react";
+
+import { DifficultyBadge } from "@/components/difficulty-badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
+import { getTestcasesByProblemID } from "@/lib/testcase";
+import type {
   CodeSubmitResult,
   Problem,
   Testcase,
   TestcaseResult,
 } from "@/lib/types";
-import { cn, formatDifficulty, unescapeCode } from "@/lib/utils";
-import { useQuery } from "@tanstack/react-query";
-import {
-  AlertCircle,
-  Bookmark,
-  Check,
-  Flame,
-  Hourglass,
-  X,
-} from "lucide-react";
-import { motion } from "motion/react";
-import Link from "next/link";
-import Balancer from "react-wrap-balancer";
+import { cn, unescapeCode } from "@/lib/utils";
 
 export default function ProblemInfoCard({
   problem,
@@ -50,186 +35,126 @@ export default function ProblemInfoCard({
     enabled: !!problem,
   });
 
-  if (isProblemLoading) {
-    return (
-      <Card className="border-charcoal/20 dark:border-almond/20 gap-4 border-none bg-transparent p-4 shadow-none">
-        <CardHeader className="p-0">
-          <div className="flex items-start justify-between">
-            <div className="space-y-2">
-              <Skeleton className="bg-charcoal/10 h-6 w-48" />
-              <Skeleton className="bg-charcoal/10 h-3 w-20" />
-            </div>
-            <Skeleton className="bg-charcoal/10 h-5 w-5 rounded-md" />
-          </div>
-        </CardHeader>
-
-        <CardContent className="mt-4 space-y-4 p-0">
-          <Skeleton className="bg-charcoal/10 h-4 w-full" />
-          <Skeleton className="bg-charcoal/10 h-4 w-5/6" />
-          <Skeleton className="bg-charcoal/10 h-4 w-3/4" />
-
-          <Skeleton className="bg-charcoal/10 h-3 w-32" />
-
-          <div className="mt-4 space-y-4">
-            {[...Array(3)].map((_, i) => (
-              <Card
-                key={i}
-                className="border-charcoal/20 bg-transparent px-4 py-4 text-sm"
-              >
-                <div className="space-y-2">
-                  <Skeleton className="bg-charcoal/10 h-4 w-2/3" />
-                  <Skeleton className="bg-charcoal/10 h-4 w-1/3" />
-                </div>
-              </Card>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  if (isProblemLoading) return <ProblemSkeleton />;
 
   if (isErrorProblem || !problem) {
     return (
-      <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent p-4 shadow-none">
-        <div className="flex items-center gap-2 text-sm text-red-600">
-          <AlertCircle size={16} />
-          <span>Failed to load problem. Please try again.</span>
-        </div>
-      </Card>
+      <p className="text-destructive flex items-center gap-2 text-sm">
+        <AlertCircle className="size-4" aria-hidden />
+        Failed to load this problem. Please refresh to try again.
+      </p>
     );
   }
 
   return (
-    <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent shadow-none">
-      <div className="flex items-start justify-between">
-        <CardHeader className="w-full max-w-76 p-0 lg:max-w-lg">
-          <CardTitle className="text-xl font-semibold text-wrap">
-            {problem?.name}
-          </CardTitle>
-          <CardDescription className="flex items-center">
-            <div className="flex items-center justify-center gap-1 rounded-full">
-              <Flame
-                size={13}
-                className="text-charcoal/60 dark:text-almond/60 mb-0.5"
-              />
-              <span>{formatDifficulty(problem?.difficulty)}</span>
-            </div>
-          </CardDescription>
-        </CardHeader>
-        <Bookmark size={20} className="my-auto cursor-pointer" />
+    <article className="space-y-6">
+      <header className="space-y-2">
+        <h1 className="text-xl font-semibold tracking-tight text-balance">
+          {problem.name}
+        </h1>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <DifficultyBadge difficulty={problem.difficulty} />
+          {problem.link && (
+            <a
+              href={problem.link}
+              target="_blank"
+              rel="noreferrer"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline-offset-4 hover:underline"
+            >
+              View on NeetCode
+              <ExternalLink className="size-3" aria-hidden />
+            </a>
+          )}
+        </div>
+      </header>
+
+      <div className="text-[15px] leading-relaxed text-pretty whitespace-pre-line">
+        {problem.description}
       </div>
 
-      <CardContent className="p-0">
-        <div className="mb-4 flex flex-col gap-2">
-          <Balancer>{problem.description}</Balancer>
-          <Link
-            href={problem?.link ?? "#"}
-            target="#"
-            className="text-charcoal/60 w-fit text-xs hover:underline"
-          >
-            View problem on neetcode
-          </Link>
-        </div>
+      <section className="space-y-3">
+        <h2 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+          Examples
+        </h2>
 
-        {isLoadingTestcases && (
-          <div className="space-y-4">
-            {[...Array(3)].map((_, i) => (
-              <Card
-                key={i}
-                className="border-charcoal/20 bg-transparent px-4 py-4 text-sm"
-              >
-                <div className="space-y-2">
-                  <Skeleton className="bg-charcoal/10 h-4 w-2/3" />
-                  <Skeleton className="bg-charcoal/10 h-4 w-1/3" />
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
+        {isLoadingTestcases &&
+          [0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}
 
         {isErrorTestcases && (
-          <div className="my-4 flex items-center gap-2 text-sm text-red-600">
-            <AlertCircle size={16} />
-            <span>Failed to load testcases. Please try again.</span>
-          </div>
+          <p className="text-destructive flex items-center gap-2 text-sm">
+            <AlertCircle className="size-4" aria-hidden />
+            Failed to load testcases.
+          </p>
         )}
 
-        {testcases?.data.map((testcase, i) => {
-          return (
-            <motion.div
-              key={testcase.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.1 }}
-              viewport={{ once: true }}
-            >
-              <TestCaseBlock
-                testcase={testcase}
-                testcaseSubmitStatus={
-                  problemSubmitResult?.data?.testcases_results[i] ?? null
-                }
-                index={i}
-              />
-            </motion.div>
-          );
-        })}
-      </CardContent>
-    </Card>
+        {testcases?.data.map((testcase, i) => (
+          <TestCaseBlock
+            key={testcase.id}
+            testcase={testcase}
+            result={problemSubmitResult?.data?.testcases_results[i] ?? null}
+            index={i}
+          />
+        ))}
+      </section>
+    </article>
   );
 }
 
 function TestCaseBlock({
   testcase,
-  testcaseSubmitStatus,
+  result,
   index,
 }: {
   testcase: Testcase;
-  testcaseSubmitStatus: TestcaseResult | null;
+  result: TestcaseResult | null;
   index: number;
 }) {
-  console.log(testcase);
+  const status = !result
+    ? null
+    : result.tc_pass
+      ? { label: "Passed", tone: "text-success", border: "border-success/40", Icon: Check }
+      : result.tc_status_id === 5
+        ? { label: "Time limit", tone: "text-warning", border: "border-warning/40", Icon: Hourglass }
+        : { label: "Failed", tone: "text-destructive", border: "border-destructive/40", Icon: X };
+
   return (
-    <Card
+    <div
       className={cn(
-        "text-muted-foreground border-charcoal/20 dark:border-almond/20 mb-6 max-w-lg overflow-x-auto bg-transparent p-4 text-sm text-nowrap",
-        testcaseSubmitStatus
-          ? testcaseSubmitStatus.tc_status_id === 5
-            ? "border-yellow-500"
-            : testcaseSubmitStatus?.tc_pass
-              ? "border-green-700"
-              : "border-red-600"
-          : "",
+        "bg-background/60 rounded-lg border p-3 transition-colors duration-(--duration-base)",
+        status?.border,
       )}
     >
-      <div
-        className={cn(
-          "flex items-center gap-2",
-          testcaseSubmitStatus
-            ? testcaseSubmitStatus.tc_status_id === 5
-              ? "text-yellow-500"
-              : testcaseSubmitStatus?.tc_pass
-                ? "text-green-700"
-                : "text-red-600"
-            : "",
+      <div className="mb-2 flex items-center justify-between text-xs font-medium">
+        <span>Example {index + 1}</span>
+        {status && (
+          <span className={cn("flex items-center gap-1", status.tone)}>
+            <status.Icon className="size-3.5" aria-hidden />
+            {status.label}
+          </span>
         )}
-      >
-        <p>Testcase - {index + 1}</p>
-        <div className="ml-auto">
-          {testcaseSubmitStatus ? (
-            testcaseSubmitStatus?.tc_status_id === 5 ? (
-              <Hourglass size={16} />
-            ) : testcaseSubmitStatus?.tc_pass ? (
-              <Check size={16} />
-            ) : (
-              <X size={16} />
-            )
-          ) : null}
-        </div>
       </div>
-      <div className="flex flex-col items-start justify-between gap-1">
-        <pre className="whitespace-pre-wrap">{`${unescapeCode(testcase.ui)}`}</pre>
-        <pre>{`Output: ${unescapeCode(testcase.output)}`}</pre>
+      <pre className="overflow-x-auto font-mono text-[13px] break-words whitespace-pre-wrap">
+        {`${unescapeCode(testcase.ui) ?? ""}`}
+      </pre>
+      <pre className="text-muted-foreground mt-1 overflow-x-auto font-mono text-[13px] whitespace-pre-wrap">
+        {`Output: ${unescapeCode(testcase.output) ?? ""}`}
+      </pre>
+    </div>
+  );
+}
+
+function ProblemSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy aria-label="Loading problem">
+      <Skeleton className="h-6 w-2/3" />
+      <Skeleton className="h-3 w-16" />
+      <div className="space-y-2 pt-2">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-11/12" />
+        <Skeleton className="h-4 w-4/5" />
       </div>
-    </Card>
+      <Skeleton className="mt-6 h-20 w-full rounded-lg" />
+      <Skeleton className="h-20 w-full rounded-lg" />
+    </div>
   );
 }

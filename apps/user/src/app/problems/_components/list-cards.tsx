@@ -1,12 +1,13 @@
 "use client";
 
-import { getCardAnalytics } from "@/lib/analytics";
-import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { List } from "@/lib/types";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+
+import { Skeleton } from "@/components/ui/skeleton";
+import { getCardAnalytics } from "@/lib/analytics";
+import { ease } from "@/lib/motion";
+import type { List } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 interface ListCardsProps {
   lists: { data: List[] };
@@ -20,14 +21,13 @@ export default function ListCards({
   setSelectedList,
 }: ListCardsProps) {
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-      {lists?.data?.map((list, index) => (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {lists.data.map((list, index) => (
         <ListCard
           key={list.id}
           list={list}
-          index={index}
-          selectedList={selectedList}
-          setSelectedList={setSelectedList}
+          selected={selectedList === index}
+          onSelect={() => setSelectedList(index)}
         />
       ))}
     </div>
@@ -36,171 +36,147 @@ export default function ListCards({
 
 function ListCard({
   list,
-  index,
-  selectedList,
-  setSelectedList,
+  selected,
+  onSelect,
 }: {
   list: List;
-  index: number;
-  selectedList: number;
-  setSelectedList: (index: number) => void;
+  selected: boolean;
+  onSelect: () => void;
 }) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["analytics", list.id],
     queryFn: () => getCardAnalytics(list.id),
-    staleTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 1000 * 60 * 5,
   });
-
-  const radius = 68;
-  const circumference = 2 * Math.PI * radius;
-  const totalSolved = data?.data?.total_solved ?? 0;
-  const totalQuestions = data?.data?.total_questions ?? 0;
-  const targetPercent = totalQuestions > 0 ? (totalSolved / totalQuestions) * 100 : 0;
-  const targetOffset = circumference * (1 - targetPercent / 100);
-
-  if (isLoading) {
-    return (
-      <motion.div
-        key={list.id}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.1 }}
-        className="cursor-pointer"
-      >
-        <Card className="border-almond-darker h-full bg-transparent p-0">
-          <div className="space-y-4 p-6">
-            <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-6 w-1/2" />
-            <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-3/4" />
-            <div className="mt-4 flex flex-row items-center justify-between gap-4 sm:gap-6 lg:flex-col lg:gap-4 xl:flex-row xl:gap-6">
-              <Skeleton className="bg-charcoal/10 dark:bg-almond/10 w-full max-w-[120px] aspect-square rounded-full shrink-0" />
-              <div className="w-full space-y-3">
-                <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-full" />
-                <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-5/6" />
-                <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-2/3" />
-              </div>
-            </div>
-          </div>
-        </Card>
-      </motion.div>
-    );
-  }
-
-  if (isError) {
-    return (
-      <motion.div
-        key={list.id}
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.1 }}
-        className="cursor-pointer"
-      >
-        <Card className="border-almond-dark/30 h-full bg-transparent">
-          <div className="flex flex-col items-center justify-center p-6 text-center">
-            <AlertTriangle
-              size={30}
-              className="mb-2 text-red-600 dark:text-red-300"
-            />
-            <p className="font-semibold">Failed to load analytics</p>
-            <p className="text-muted-foreground text-sm">
-              Please try again later
-            </p>
-          </div>
-        </Card>
-      </motion.div>
-    );
-  }
+  const stats = data?.data;
 
   return (
-    <motion.div
-      key={list.id}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.1 }}
-      className="cursor-pointer"
-      onClick={() => setSelectedList(index)}
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        "bg-card flex cursor-pointer flex-col gap-4 rounded-xl border p-5 text-left outline-none",
+        "transition-[border-color,box-shadow] duration-(--duration-fast) ease-out",
+        "hover:border-foreground/25 focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+        selected && "border-foreground/60 hover:border-foreground/60 shadow-sm",
+      )}
     >
-      <Card
-        className={`bg-almond-lighter border-almond-dark/30 text-charcoal dark:text-almond transition-all duration-300 hover:shadow-xl ${
-          selectedList === index && "dark:border-almond-dark shadow-lg"
-        } p-0`}
-      >
-        <div className="p-6">
-          <h1 className="text-charcoal dark:text-almond text-2xl font-bold">
-            {list.name}
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            {`${data?.data.total_questions} questions • ${data?.data.total_solutions} solutions • ${data?.data.total_user_attempts} attempts`}
-          </p>
+      <span className="block space-y-0.5">
+        <span className="block text-lg font-semibold">{list.name}</span>
+        <span className="text-muted-foreground block text-xs">
+          {stats
+            ? `${stats.total_questions} problems · ${stats.total_solutions} solutions · ${stats.total_user_attempts} attempts`
+            : `${list.total_problems} problems`}
+        </span>
+      </span>
 
-          <div className="mt-4 flex flex-row items-center justify-between gap-4 sm:gap-6 lg:flex-col lg:gap-4 xl:flex-row xl:gap-6">
-            <div className="relative w-full max-w-[120px] aspect-square shrink-0">
-              <svg
-                viewBox="0 0 200 200"
-                className="w-full h-full"
-                xmlns="http://www.w3.org/2000/svg"
-                role="progressbar"
-                aria-label="Solved progress"
-              >
-                <g
-                  style={{
-                    transform: "rotate(90deg)",
-                    transformOrigin: "50% 50%",
-                  }}
-                >
-                  <circle cx={100} cy={100} r={68} fill="none" />
-                  <motion.circle
-                    cx={100}
-                    cy={100}
-                    r={68}
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    initial={{ strokeDashoffset: circumference }} // empty circle
-                    animate={{ strokeDashoffset: targetOffset }} // animate to progress
-                    transition={{
-                      duration: 1.2,
-                      ease: [0.4, 0, 0.2, 1],
-                    }}
-                  />
-                </g>
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <motion.span className="text-lg font-bold">
-                  {data?.data.total_solved}
-                </motion.span>
-                <span className="text-[10px]">/{data?.data.total_questions}</span>
-                <span className="text-[10px]">Solved</span>
-              </div>
-            </div>
+      {isLoading ? (
+        <span className="flex items-center gap-5">
+          <Skeleton className="size-20 shrink-0 rounded-full" />
+          <span className="block flex-1 space-y-2">
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-5/6" />
+            <Skeleton className="h-3.5 w-2/3" />
+          </span>
+        </span>
+      ) : isError || !stats ? (
+        <span className="text-muted-foreground block text-xs">
+          Progress is unavailable right now.
+        </span>
+      ) : (
+        <span className="flex items-center gap-5">
+          <ProgressRing solved={stats.total_solved} total={stats.total_questions} />
+          <span className="block flex-1 space-y-1.5 text-sm">
+            <DifficultyRow
+              label="Easy"
+              tone="text-success"
+              solved={stats.total_easy_solved}
+              total={stats.total_easy_q}
+            />
+            <DifficultyRow
+              label="Medium"
+              tone="text-warning"
+              solved={stats.total_medium_solved}
+              total={stats.total_medium_q}
+            />
+            <DifficultyRow
+              label="Hard"
+              tone="text-destructive"
+              solved={stats.total_hard_solved}
+              total={stats.total_hard_q}
+            />
+          </span>
+        </span>
+      )}
+    </button>
+  );
+}
 
-            <div className="w-full space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-teal-600">Easy</span>
-                <span className="text-muted-foreground text-sm">
-                  <motion.span>{data?.data.total_easy_solved}</motion.span>/
-                  {data?.data.total_easy_q}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-yellow-600">Medium</span>
-                <span className="text-muted-foreground text-sm">
-                  <motion.span>{data?.data.total_medium_solved}</motion.span>/
-                  {data?.data.total_medium_q}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-red-600">Hard</span>
-                <span className="text-muted-foreground text-sm">
-                  <motion.span>{data?.data.total_hard_solved}</motion.span>/
-                  {data?.data.total_hard_q}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Card>
-    </motion.div>
+function DifficultyRow({
+  label,
+  tone,
+  solved,
+  total,
+}: {
+  label: string;
+  tone: string;
+  solved: number;
+  total: number;
+}) {
+  return (
+    <span className="flex items-center justify-between">
+      <span className={tone}>{label}</span>
+      <span className="text-muted-foreground tabular-nums">
+        {solved}/{total}
+      </span>
+    </span>
+  );
+}
+
+function ProgressRing({ solved, total }: { solved: number; total: number }) {
+  const reduceMotion = useReducedMotion();
+  const radius = 34;
+  const circumference = 2 * Math.PI * radius;
+  const progress = total > 0 ? solved / total : 0;
+  const offset = circumference * (1 - progress);
+
+  return (
+    <span
+      role="img"
+      aria-label={`${solved} of ${total} solved`}
+      className="relative block size-20 shrink-0"
+    >
+      <svg viewBox="0 0 80 80" className="size-full -rotate-90">
+        <circle
+          cx={40}
+          cy={40}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={4}
+          className="opacity-10"
+        />
+        <motion.circle
+          cx={40}
+          cy={40}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={4}
+          strokeLinecap={progress > 0 ? "round" : "butt"}
+          strokeDasharray={circumference}
+          initial={reduceMotion ? false : { strokeDashoffset: circumference }}
+          animate={{ strokeDashoffset: offset }}
+          transition={{ duration: 0.8, ease: ease.outQuart }}
+        />
+      </svg>
+      <span className="absolute inset-0 flex flex-col items-center justify-center leading-tight">
+        <span className="text-base font-semibold tabular-nums">{solved}</span>
+        <span className="text-muted-foreground text-[10px] tabular-nums">
+          /{total}
+        </span>
+      </span>
+    </span>
   );
 }

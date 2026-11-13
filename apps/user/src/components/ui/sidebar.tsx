@@ -199,7 +199,7 @@ function Sidebar({
             <SheetTitle>Sidebar</SheetTitle>
             <SheetDescription>Displays the mobile sidebar.</SheetDescription>
           </SheetHeader>
-          <div className="bg-almond dark:bg-charcoal flex h-full w-full flex-col">
+          <div className="bg-sidebar flex h-full w-full flex-col">
             {children}
           </div>
         </SheetContent>

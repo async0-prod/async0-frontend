@@ -1,35 +1,25 @@
 "use client";
 
-import { Toggle } from "@/components/ui/toggle";
-import { Sun, Moon } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useIsClient } from "usehooks-ts";
+
+import { Button } from "@/components/ui/button";
 
 export default function ToggleTheme() {
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const { resolvedTheme, setTheme } = useTheme();
+  const isClient = useIsClient();
+  const isDark = resolvedTheme === "dark";
 
   return (
-    <Toggle
-      aria-label="Toggle"
-      className="hover:text-foreground dark:text-almond cursor-pointer hover:bg-transparent data-[state=on]:bg-transparent"
-      onPressedChange={() =>
-        theme === "light" ? setTheme("dark") : setTheme("light")
-      }
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
+      className="text-muted-foreground hover:text-foreground"
     >
-      {mounted ? (
-        theme === "light" ? (
-          <Sun size={16} />
-        ) : (
-          <Moon size={16} />
-        )
-      ) : (
-        <div className="h-4 w-4" />
-      )}
-    </Toggle>
+      {isClient ? isDark ? <Moon /> : <Sun /> : <span className="size-4" />}
+    </Button>
   );
 }

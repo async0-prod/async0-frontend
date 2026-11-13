@@ -1,44 +1,51 @@
 "use client";
 
-import React from "react";
+import { Fragment } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import Link from "next/link";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
+  BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
+/** e.g. /problems/two-sum → Problems › Two sum. The logo already links home. */
 export default function BreadCrumbs() {
   const pathname = usePathname();
-  const pathsArray = ["/"];
-  const parts = pathname.split("/").filter((part) => part);
-  let currentPath = "";
-  for (const part of parts) {
-    currentPath += `/${part}`;
-    pathsArray.push(currentPath);
-  }
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts.length === 0) return null;
+
   return (
-    <Breadcrumb>
-      <BreadcrumbList>
-        {pathsArray.length > 0 &&
-          pathsArray.map((path, index) => {
-            return (
-              <React.Fragment key={index}>
-                <BreadcrumbItem>
-                  <BreadcrumbLink className="capitalize" asChild>
-                    <Link href={`${path}`} className="hover:text-almond">
-                      {index === 0 ? "Home" : path.split("/").pop()}
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap">
+        {parts.map((part, index) => {
+          const href = `/${parts.slice(0, index + 1).join("/")}`;
+          const label = decodeURIComponent(part).replace(/-/g, " ");
+          const isLast = index === parts.length - 1;
+
+          return (
+            <Fragment key={href}>
+              {index > 0 && <BreadcrumbSeparator />}
+              <BreadcrumbItem className="min-w-0">
+                {isLast ? (
+                  <BreadcrumbPage className="block truncate first-letter:uppercase">
+                    {label}
+                  </BreadcrumbPage>
+                ) : (
+                  <BreadcrumbLink asChild>
+                    <Link href={href} className="inline-block first-letter:uppercase">
+                      {label}
                     </Link>
                   </BreadcrumbLink>
-                </BreadcrumbItem>
-                {index != pathsArray.length - 1 && <BreadcrumbSeparator />}
-              </React.Fragment>
-            );
-          })}
+                )}
+              </BreadcrumbItem>
+            </Fragment>
+          );
+        })}
       </BreadcrumbList>
     </Breadcrumb>
   );

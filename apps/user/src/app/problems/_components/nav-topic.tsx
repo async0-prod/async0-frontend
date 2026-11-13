@@ -20,7 +20,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 
 export function NavTopic({
   selectedListID,
@@ -56,26 +55,12 @@ export function NavTopic({
             <SidebarMenuItem>
               <CollapsibleTrigger asChild>
                 <SidebarMenuButton
-                  tooltip={{
-                    children: (
-                      <div className="flex flex-col">
-                        <p className="text-almond dark:text-charcoal font-semibold">
-                          {topic.name}
-                        </p>
-                      </div>
-                    ),
-                  }}
-                  className={cn(
-                    "text-charcoal dark:text-almond",
-                    "hover:bg-almond-dark dark:hover:bg-almond-dark hover:text-charcoal dark:hover:text-charcoal",
-                    "active:bg-almond-dark dark:active:bg-almond-dark active:text-charcoal dark:active:text-charcoal",
-                    "data-[state=open]:hover:bg-almond-dark",
-                    "cursor-pointer",
-                  )}
+                  tooltip={topic.name}
+                  className="cursor-pointer"
                 >
                   <BookOpen />
                   <span>{topic.name}</span>
-                  <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                  <ChevronRight className="ease-out-quart ml-auto transition-transform duration-(--duration-fast) group-data-[state=open]/collapsible:rotate-90" />
                 </SidebarMenuButton>
               </CollapsibleTrigger>
               <CollapsibleContent>
@@ -84,11 +69,7 @@ export function NavTopic({
                     <SidebarMenuSubItem key={problem.name}>
                       <SidebarMenuSubButton
                         asChild
-                        className={cn(
-                          "text-muted-foreground",
-                          "dark:hover:text-almond hover:bg-transparent",
-                          "active:bg-almond-dark dark:active:bg-almond dark:active:text-charcoal",
-                        )}
+                        className="text-muted-foreground hover:text-sidebar-foreground"
                       >
                         <Link href={`/problems/${problem.slug}`}>
                           <span>{problem.name}</span>

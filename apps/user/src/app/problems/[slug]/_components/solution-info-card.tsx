@@ -1,17 +1,12 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { CodeTabs } from "@/components/animate-ui/components/animate/code-tabs";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getSolutionsByProblemID } from "@/lib/solution";
-import { Problem } from "@/lib/types";
-import { useQuery } from "@tanstack/react-query";
+import type { Problem } from "@/lib/types";
 
 interface SolutionInfoCardProps {
   problem?: Problem;
@@ -29,152 +24,110 @@ export default function SolutionInfoCard({
   } = useQuery({
     queryKey: ["solution", problem?.id],
     queryFn: () => getSolutionsByProblemID(problem!.id),
+    enabled: !!problem,
   });
 
   if (isLoading) {
     return (
-      <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent shadow-none">
-        <div className="mb-6 flex justify-center gap-4">
-          {[...Array(3)].map((_, i) => (
-            <Skeleton
-              key={i}
-              className="bg-charcoal/10 dark:bg-almond/10 size-10 rounded-full"
-            />
-          ))}
+      <div className="space-y-6" aria-busy aria-label="Loading solutions">
+        <Skeleton className="h-[200px] w-full rounded-lg" />
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-3 w-3/4" />
+          <Skeleton className="h-3 w-2/3" />
         </div>
-
-        <div className="mb-6 w-full">
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-[200px] w-full rounded-lg" />
-        </div>
-
-        <section className="mb-4 flex flex-col gap-2">
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-24" />
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-3 w-3/4" />
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-3 w-2/3" />
-        </section>
-
-        <section className="mb-4 flex flex-col gap-2">
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-20" />
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-3 w-3/4" />
-          <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-3 w-2/3" />
-        </section>
-
-        <section className="grid gap-4 sm:grid-cols-3">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="flex flex-col gap-2">
-              <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-3 w-24" />
-              <Skeleton className="bg-charcoal/10 dark:bg-almond/10 h-4 w-16" />
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-4 w-16" />
             </div>
           ))}
-        </section>
-      </Card>
+        </div>
+      </div>
     );
   }
 
   if (isError || isErrorProblem) {
-    return (
-      <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent shadow-none">
-        <CardHeader className="p-0">
-          <CardTitle className="flex items-center">Solutions</CardTitle>
-          <CardDescription>Error loading solutions</CardDescription>
-        </CardHeader>
-      </Card>
-    );
+    return <Message>Couldn&apos;t load solutions. Please try again.</Message>;
   }
 
   if (!solutions || solutions.data.length === 0) {
-    return (
-      <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent shadow-none">
-        <CardHeader className="p-0">
-          <CardTitle className="flex items-center">Solutions</CardTitle>
-          <CardDescription>No solutions found</CardDescription>
-        </CardHeader>
-      </Card>
-    );
+    return <Message>No solutions for this problem yet.</Message>;
   }
 
+  const multiple = solutions.data.length > 1;
+
   return (
-    <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent shadow-none">
-      <Tabs defaultValue="0" className="flex flex-col items-center">
-        <TabsList className="flex justify-start gap-4 bg-transparent">
-          {solutions.data.map((sol, index) => {
-            return (
-              <TabsTrigger
-                key={sol.id}
-                value={index.toString()}
-                className="data-[state=active]:bg-charcoal data-[state=active]:text-almond dark:data-[state=active]:bg-almond dark:data-[state=active]:text-charcoal border-charcoal/20 dark:border-almond-darker/50 flex size-10 items-center justify-center rounded-full"
-              >
-                {index + 1}
-              </TabsTrigger>
-            );
-          })}
+    <Tabs defaultValue="0" className="gap-5">
+      {multiple && (
+        <TabsList className="h-auto gap-2 bg-transparent p-0">
+          {solutions.data.map((sol, index) => (
+            <TabsTrigger
+              key={sol.id}
+              value={String(index)}
+              aria-label={`Solution ${index + 1}`}
+              className="data-[state=active]:border-foreground data-[state=active]:bg-foreground data-[state=active]:text-background dark:data-[state=active]:bg-foreground size-8 flex-none rounded-full border-border text-xs"
+            >
+              {index + 1}
+            </TabsTrigger>
+          ))}
         </TabsList>
+      )}
 
-        <div className="mt-6 w-full">
-          {solutions.data.map((sol, index) => {
-            return (
-              <TabsContent
-                key={sol.id}
-                value={String(index)}
-                className="flex flex-col gap-6"
-              >
-                <section>
-                  <CodeTabs
-                    lang="js"
-                    codes={{
-                      Javascript: sol.code,
-                    }}
-                  />
-                </section>
+      {solutions.data.map((sol, index) => (
+        <TabsContent
+          key={sol.id}
+          value={String(index)}
+          className="flex flex-col gap-6"
+        >
+          <CodeTabs lang="js" codes={{ Javascript: sol.code }} />
 
-                <section>
-                  <h3 className="text-muted-foreground text-sm font-medium">
-                    Trick
-                  </h3>
-                  <div className="text-sm leading-relaxed">
-                    {sol.code_explanation || "No trick provided."}
-                  </div>
-                </section>
+          <Section title="Trick">
+            {sol.code_explanation || "No trick provided."}
+          </Section>
 
-                <section>
-                  <h3 className="text-muted-foreground text-sm font-medium">
-                    Notes
-                  </h3>
-                  <div className="text-sm leading-relaxed">
-                    {sol.notes || "No notes provided."}
-                  </div>
-                </section>
+          <Section title="Notes">{sol.notes || "No notes provided."}</Section>
 
-                <section>
-                  <div className="grid gap-4 sm:grid-cols-3">
-                    <MetaRow
-                      label="Space Complexity"
-                      value={<span>{sol.space_complexity || "—"}</span>}
-                    />
-                    <MetaRow
-                      label="Time Complexity"
-                      value={<span>{sol.time_complexity || "—"}</span>}
-                    />
-                    <MetaRow
-                      label="Difficulty"
-                      value={<span>{sol.difficulty_level}</span>}
-                    />
-                  </div>
-                </section>
-              </TabsContent>
-            );
-          })}
-        </div>
-      </Tabs>
-    </Card>
+          <dl className="grid gap-4 sm:grid-cols-3">
+            <Meta label="Time complexity" value={sol.time_complexity} />
+            <Meta label="Space complexity" value={sol.space_complexity} />
+            <Meta label="Difficulty" value={sol.difficulty_level} />
+          </dl>
+        </TabsContent>
+      ))}
+    </Tabs>
   );
 }
 
-function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <div className="text-sm">{value}</div>
+    <section className="space-y-1.5">
+      <h3 className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
+        {title}
+      </h3>
+      <div className="text-sm leading-relaxed whitespace-pre-line">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Meta({ label, value }: { label: string; value?: string }) {
+  return (
+    <div className="space-y-1">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd className="font-mono text-sm">{value || "—"}</dd>
     </div>
   );
+}
+
+function Message({ children }: { children: React.ReactNode }) {
+  return <p className="text-muted-foreground text-sm">{children}</p>;
 }

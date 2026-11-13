@@ -8,8 +8,8 @@ export default async function SingleProblemPage({
   const { slug } = await params;
 
   return (
-    <main className="flex flex-col px-16">
-      <Problem slug={slug} />
-    </main>
+    <div data-ide className="flex min-h-0 flex-1 flex-col">
+      <Problem key={slug} slug={slug} />
+    </div>
   );
 }

@@ -91,10 +91,10 @@ function CodeTabs({
         onValueChange?.(val);
       }}
     >
-      <TabsHighlight className="absolute inset-0 z-0 rounded-none bg-transparent shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-black after:content-[''] dark:after:bg-white">
+      <TabsHighlight className="absolute inset-0 z-0 rounded-none bg-transparent shadow-none after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-foreground after:content-['']">
         <TabsList
           data-slot="install-tabs-list"
-          className="bg-almond-light border-border/75 dark:border-border/50 dark:bg-charcoal relative flex h-10 w-full items-center justify-between rounded-none border-b px-4 py-0 text-current"
+          className="bg-muted/50 relative flex h-10 w-full items-center justify-between rounded-none border-b px-4 py-0 text-current"
         >
           <div className="flex h-full gap-x-3">
             {highlightedCodes &&

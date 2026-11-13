@@ -1,13 +1,10 @@
-import { getUserSubmissionsByProblemID } from "@/lib/submission";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { format, formatDistanceToNow } from "date-fns";
+
 import { CodeBlock } from "@/components/code-block";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -16,117 +13,106 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableHead,
-  TableBody,
-  TableCell,
-} from "@/components/ui/table";
-import { Problem } from "@/lib/types";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getUserSubmissionsByProblemID } from "@/lib/submission";
+import { SubmissionStatus, type Problem, type Submission } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-import { useQuery } from "@tanstack/react-query";
-import { format, formatDistanceToNow } from "date-fns";
+function statusTone(status: Submission["status"]) {
+  if (status === "AC") return "text-success";
+  if (status === "TLE" || status === "MLE") return "text-warning";
+  if (status === "PENDING" || status === "RUNNING") return "text-muted-foreground";
+  return "text-destructive";
+}
 
 export default function SubmissionInfoCard({ problem }: { problem?: Problem }) {
-  const { data: submissions } = useQuery({
+  const {
+    data: submissions,
+    isLoading,
+    isError,
+  } = useQuery({
     queryKey: ["submissions", problem?.id],
-    queryFn: () => getUserSubmissionsByProblemID(problem?.id as string),
+    queryFn: () => getUserSubmissionsByProblemID(problem!.id),
     enabled: !!problem,
+    retry: false,
   });
 
-  if (!submissions || !submissions.data || submissions.data.length === 0) {
+  if (isLoading) {
     return (
-      <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 border-none bg-transparent shadow-none">
-        <CardHeader className="p-0">
-          <CardTitle className="flex items-center">Submissions</CardTitle>
-          <CardDescription>No submissions found</CardDescription>
-        </CardHeader>
-      </Card>
+      <div className="space-y-2" aria-busy aria-label="Loading submissions">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-14 w-full rounded-lg" />
+        ))}
+      </div>
     );
   }
 
-  return (
-    <Card className="border-charcoal/20 text-charcoal dark:border-almond/20 dark:text-almond gap-4 overflow-y-auto border-none bg-transparent shadow-none">
-      {submissions.data.length > 0 ? (
-        <>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b-almond-darker hover:bg-transparent">
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="text-center">Solution</TableHead>
-                  <TableHead className="hidden text-center sm:table-cell">
-                    <p className="line-clamp-1">Testcases Passed</p>
-                  </TableHead>
-                  <TableHead className="hidden text-center md:table-cell">
-                    Submission Date
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {submissions.data.map((sub, index) => {
-                  const date = new Date(sub.created_at);
-                  const formattedDate = format(
-                    date,
-                    "EEEE, d MMM, yyyy, h:mm a",
-                  );
-                  const timeAgo = formatDistanceToNow(date, {
-                    addSuffix: true,
-                  });
-                  return (
-                    <TableRow key={index} className="hover:bg-transparent">
-                      <TableCell className="text-center">
-                        <div
-                          className={`font-medium ${sub.status === "AC" ? "text-green-600" : sub.status === "RE" ? "text-red-600" : "text-yellow-600"}`}
-                        >
-                          {sub.status === "AC"
-                            ? "Pass"
-                            : sub.status === "RE"
-                              ? "Fail"
-                              : "TLE"}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-center sm:table-cell">
-                        <Dialog>
-                          <DialogTrigger asChild>
-                            <Button
-                              variant={"outline"}
-                              size={"sm"}
-                              className="bg-charcoal text-almond hover:bg-almond-darker hover:text-charcoal cursor-pointer"
-                            >
-                              code
-                            </Button>
-                          </DialogTrigger>
+  if (isError) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        Sign in to see your submissions for this problem.
+      </p>
+    );
+  }
 
-                          <DialogContent className="border-none bg-[#0d1117]">
-                            <DialogHeader>
-                              <DialogTitle className="mb-2"></DialogTitle>
-                              <DialogDescription className="overflow-auto">
-                                <CodeBlock code={sub.code} />
-                              </DialogDescription>
-                            </DialogHeader>
-                          </DialogContent>
-                        </Dialog>
-                      </TableCell>
-                      <TableCell className="hidden text-center sm:table-cell">{`${sub.passed_testcases} / ${sub.total_testcases}`}</TableCell>
-                      <TableCell className="hidden text-center md:table-cell">
-                        <div className="line-clamp-1 font-medium">
-                          {formattedDate}
-                        </div>
-                        <div className="text-muted-foreground hidden text-sm md:line-clamp-1 md:inline">
-                          {timeAgo}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </>
-      ) : null}
-    </Card>
+  if (!submissions?.data?.length) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        No submissions yet. Your attempts will show up here.
+      </p>
+    );
+  }
+
+  // A list rather than a table: the panel can be narrow on desktop.
+  return (
+    <ol className="divide-y rounded-lg border">
+      {submissions.data.map((sub) => {
+        const date = new Date(sub.created_at);
+        return (
+          <li key={sub.id} className="flex items-center gap-3 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <p className={cn("text-sm font-medium", statusTone(sub.status))}>
+                {SubmissionStatus[sub.status] ?? sub.status}
+              </p>
+              <p className="text-muted-foreground truncate text-xs">
+                <time
+                  dateTime={date.toISOString()}
+                  title={format(date, "EEEE, d MMM yyyy, h:mm a")}
+                >
+                  {formatDistanceToNow(date, { addSuffix: true })}
+                </time>
+                {sub.total_testcases != null && (
+                  <span className="tabular-nums">
+                    {" · "}
+                    {sub.passed_testcases ?? 0}/{sub.total_testcases} passed
+                  </span>
+                )}
+              </p>
+            </div>
+
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                  View code
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[85vh] overflow-hidden sm:max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle className={statusTone(sub.status)}>
+                    {SubmissionStatus[sub.status] ?? sub.status}
+                  </DialogTitle>
+                  <DialogDescription>
+                    Submitted {format(date, "d MMM yyyy, h:mm a")}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="max-h-[65vh] overflow-auto rounded-md border">
+                  <CodeBlock code={sub.code} lang="js" />
+                </div>
+              </DialogContent>
+            </Dialog>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

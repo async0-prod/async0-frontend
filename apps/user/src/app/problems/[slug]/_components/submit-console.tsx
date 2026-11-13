@@ -1,137 +1,118 @@
-import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { CodeSubmitResult, TestcaseResult } from "@/lib/types";
-import { formatMemory } from "@/lib/utils";
-import {
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Info,
-  Loader,
-} from "lucide-react";
+"use client";
+
 import { motion } from "motion/react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 
-interface SubmitConsoleProps {
-  data: CodeSubmitResult | null;
-  isSubmitPending: boolean;
-}
+import type { CodeSubmitResult, TestcaseResult } from "@/lib/types";
+import { blurSlide, duration, ease } from "@/lib/motion";
+import { cn, formatMemory } from "@/lib/utils";
 
-export default function SubmitConsole({
-  data,
-  isSubmitPending,
-}: SubmitConsoleProps) {
-  if (isSubmitPending) {
+type Verdict = { label: string; tone: string; Icon: LucideIcon };
+
+const ACCEPTED: Verdict = {
+  label: "Accepted",
+  tone: "text-success",
+  Icon: CheckCircle2,
+};
+
+/** Judge0 status ids. */
+const VERDICTS: Record<number, Verdict> = {
+  1: { label: "In queue", tone: "text-muted-foreground", Icon: Clock },
+  2: { label: "Processing", tone: "text-muted-foreground", Icon: Clock },
+  3: ACCEPTED,
+  4: { label: "Wrong answer", tone: "text-destructive", Icon: XCircle },
+  5: { label: "Time limit exceeded", tone: "text-warning", Icon: Clock },
+  6: { label: "Compilation error", tone: "text-destructive", Icon: AlertCircle },
+};
+const RUNTIME_ERROR: Verdict = {
+  label: "Runtime error",
+  tone: "text-destructive",
+  Icon: AlertCircle,
+};
+
+export default function SubmitConsole({ data }: { data: CodeSubmitResult }) {
+  const result = data.data;
+  if (!result) {
     return (
-      <div className="text-almond flex h-full w-full items-center justify-center text-xs">
-        <Loader size={16} className="mr-1 animate-spin" />
-        Running...
-      </div>
+      <p className="text-muted-foreground p-4 text-center text-xs">
+        The judge didn&apos;t return a result. Please try submitting again.
+      </p>
     );
   }
 
-  if (!data)
-    return (
-      <div className="flex h-20 items-center justify-center">No output</div>
-    );
-
-  console.log(data);
-
-  function getStatusIcon(statusId: number) {
-    switch (statusId) {
-      case 1: // In Queue
-      case 2: // Processing
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      case 3: // Accepted
-        return <CheckCircle className="h-4 w-4 text-green-500" />;
-      case 4: // Wrong Answer
-        return <XCircle className="h-4 w-4 text-red-500" />;
-      case 5: // Time Limit Exceeded
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      case 6: // Compilation Error
-        return <AlertCircle className="h-4 w-4 text-red-500" />;
-      default:
-        return <Info className="h-4 w-4 text-gray-500" />;
-    }
-  }
-
-  function getStatusColor(statusId: number) {
-    switch (statusId) {
-      case 1:
-      case 2:
-        return "bg-yellow-100 text-yellow-800 border-yellow-300";
-      case 3:
-        return "bg-green-100 text-green-800 border-green-300";
-      case 4:
-        return "bg-red-100 text-red-800 border-red-300";
-      case 5:
-        return "bg-yellow-100 text-yellow-800 border-yellow-300";
-      default:
-        return "bg-gray-100 text-gray-800 border-gray-300";
-    }
-  }
+  const verdict = VERDICTS[result.overall_status_id] ?? {
+    ...RUNTIME_ERROR,
+    label: result.overall_status || RUNTIME_ERROR.label,
+  };
 
   return (
-    <ScrollArea className="h-full p-4 text-sm">
+    <div className="space-y-4 p-4">
       <motion.div
-        initial={{ height: 0, opacity: 0 }}
-        animate={{ height: "100%", opacity: 1 }}
-        exit={{ height: 0, opacity: 0 }}
-        transition={{
-          type: "tween",
-          duration: 0.2,
-          ease: [0.4, 0.0, 0.2, 1],
-        }}
+        key={`${result.overall_status_id}-${result.passed_testcases}`}
+        variants={blurSlide}
+        initial="initial"
+        animate="animate"
+        transition={{ duration: duration.base, ease: ease.outQuart }}
+        className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
       >
-        <div className="flex items-center justify-start gap-2 p-2">
-          <Badge
-            className={`${getStatusColor(data.data?.overall_status_id ?? 0)}`}
-          >
-            {getStatusIcon(data.data?.overall_status_id ?? 0)}
-            {data.data?.overall_status}
-          </Badge>
-
-          <Badge className="border-almond">
-            {data.data?.passed_testcases}/{data.data?.total_testcases} testcases
-            passed
-          </Badge>
-        </div>
-
-        {/* Test cases */}
-        <div className="flex flex-col gap-2 p-2">
-          {data.data?.testcases_results.map((tc, index) => (
-            <TestCaseItem key={index} tc={tc} index={index} />
-          ))}
-        </div>
+        <h3 className={cn("text-lg font-semibold", verdict.tone)}>
+          {verdict.label}
+        </h3>
+        <span className="text-muted-foreground text-sm tabular-nums">
+          {result.passed_testcases}/{result.total_testcases} testcases passed
+        </span>
       </motion.div>
-    </ScrollArea>
+
+      <ol className="divide-y rounded-lg border">
+        {result.testcases_results.map((tc, i) => (
+          <TestcaseRow key={i} tc={tc} index={i} />
+        ))}
+      </ol>
+    </div>
   );
 }
 
-function TestCaseItem({ tc, index }: { tc: TestcaseResult; index: number }) {
-  function getStatusIcon(statusId: number) {
-    switch (statusId) {
-      case 3:
-        return <CheckCircle className="h-4 w-4 text-green-500" />;
-      case 4:
-        return <XCircle className="h-4 w-4 text-red-500" />;
-      case 5:
-        return <Clock className="h-4 w-4 text-yellow-500" />;
-      default:
-        return <AlertCircle className="h-4 w-4 text-red-500" />;
-    }
-  }
+function TestcaseRow({ tc, index }: { tc: TestcaseResult; index: number }) {
+  const v = tc.tc_pass
+    ? ACCEPTED
+    : (VERDICTS[tc.tc_status_id] ?? RUNTIME_ERROR);
+  const showDiff = !tc.tc_pass && tc.tc_status_id === 4;
 
   return (
-    <div className="flex items-center justify-start gap-9">
+    <li className="px-3 py-2.5 text-sm">
       <div className="flex items-center gap-2">
-        {getStatusIcon(tc.tc_status_id)}
+        <v.Icon className={cn("size-4 shrink-0", v.tone)} aria-hidden />
         <span className="font-medium">Testcase {index + 1}</span>
+        <span className="sr-only">{tc.tc_pass ? "passed" : v.label}</span>
+        <span className="text-muted-foreground ml-auto flex gap-3 text-xs tabular-nums">
+          {tc.tc_time != null && <span>{tc.tc_time}s</span>}
+          {tc.tc_memory ? <span>{formatMemory(tc.tc_memory)}</span> : null}
+        </span>
       </div>
-      <div className="flex items-center gap-2">
-        {tc.tc_time && <span>{tc.tc_time}s</span>}
-        {tc.tc_memory && <span>{formatMemory(tc.tc_memory)}</span>}
-      </div>
+
+      {showDiff && (
+        <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+          <OutputCell label="Expected" value={tc.tc_expected_output} />
+          <OutputCell label="Your output" value={tc.tc_output} />
+        </dl>
+      )}
+    </li>
+  );
+}
+
+function OutputCell({ label, value }: { label: string; value?: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground mb-1 text-xs">{label}</dt>
+      <dd className="bg-background rounded-md border px-2 py-1.5 font-mono text-xs break-all whitespace-pre-wrap">
+        {value?.trim() ? value : <span className="text-muted-foreground">(empty)</span>}
+      </dd>
     </div>
   );
 }

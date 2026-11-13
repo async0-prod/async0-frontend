@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { JSX } from "react";
+import { jsx, jsxs } from "react/jsx-runtime";
+import { useTheme } from "next-themes";
 import type { BundledLanguage } from "shiki/bundle/web";
 import { codeToHast } from "shiki/bundle/web";
 import { toJsxRuntime } from "hast-util-to-jsx-runtime";
-import { Fragment } from "react";
-import { jsx, jsxs } from "react/jsx-runtime";
+
 import { CopyTextButton } from "./copy-text-button";
 
-export async function highlightToJSX(code: string, lang: BundledLanguage) {
-  const hast = await codeToHast(code, {
-    lang,
-    theme: "github-dark",
-  });
+export async function highlightToJSX(
+  code: string,
+  lang: BundledLanguage,
+  theme: "github-light" | "github-dark" = "github-dark",
+) {
+  const hast = await codeToHast(code, { lang, theme });
 
   return toJsxRuntime(hast, {
     Fragment,
@@ -29,19 +31,31 @@ export function CodeBlock({
   code: string;
   lang?: BundledLanguage;
 }) {
+  const { resolvedTheme } = useTheme();
+  const theme = resolvedTheme === "light" ? "github-light" : "github-dark";
   const [highlighted, setHighlighted] = useState<JSX.Element | null>(null);
 
   useEffect(() => {
-    highlightToJSX(code, lang).then(setHighlighted);
-  }, [code, lang]);
+    let cancelled = false;
+    highlightToJSX(code, lang, theme).then((el) => {
+      if (!cancelled) setHighlighted(el);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [code, lang, theme]);
 
   return (
-    <pre className="relative overflow-auto rounded-md font-mono text-sm">
+    <div className="relative font-mono text-[13px] [&_pre]:!bg-transparent [&_pre]:p-4">
       <CopyTextButton
         text={code}
-        className="text-almond hover:text-almond absolute top-1 right-0 cursor-pointer"
+        className="text-muted-foreground hover:text-foreground absolute top-2 right-2 cursor-pointer"
       />
-      <code>{highlighted ?? "Loading..."}</code>
-    </pre>
+      {highlighted ?? (
+        <pre className="text-muted-foreground p-4 whitespace-pre-wrap">
+          {code}
+        </pre>
+      )}
+    </div>
   );
 }

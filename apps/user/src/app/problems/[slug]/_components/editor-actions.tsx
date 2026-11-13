@@ -1,5 +1,16 @@
 "use client";
 
+import { useId, useState, type ReactNode } from "react";
+import {
+  Check,
+  Copy,
+  Minus,
+  Plus,
+  Radio,
+  RotateCcw,
+  Settings2,
+} from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -9,205 +20,329 @@ import {
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { unescapeCode } from "@/lib/utils";
-
 import {
-  CheckCheck,
-  Copy,
-  Settings,
-  RotateCcw,
-  Minus,
-  Plus,
-  Play,
-  Pause,
-} from "lucide-react";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+export type EditorSettings = {
+  fontSize: number;
+  /** Multiplier of font size. */
+  lineHeight: number;
+  tabSize: number;
+  wordWrap: boolean;
+  intellisense: boolean;
+};
+
+export const DEFAULT_EDITOR_SETTINGS: EditorSettings = {
+  fontSize: 14,
+  lineHeight: 1.6,
+  tabSize: 2,
+  wordWrap: true,
+  intellisense: false,
+};
+
+const TOOLTIP_DELAY = 400;
+const iconButton = "text-muted-foreground hover:text-foreground";
 
 type EditorActionsProps = {
-  startStreaming: boolean;
-  toggleStartStreaming: () => void;
-  handleCodeDownload: () => void;
-  setValue: (value: string) => void;
-  fontSize: number;
-  setFontSize: (value: number) => void;
-  tabSpace: number;
-  setTabSpace: (value: number) => void;
-  lineHeight: number;
-  setLineHeight: (value: number) => void;
-  intellisenseActive: boolean;
-  setIntellisenseActive: (value: boolean) => void;
+  fileName: string;
+  isDirty: boolean;
+  canStream: boolean;
+  isStreaming: boolean;
+  onToggleStreaming: () => void;
   copied: boolean;
-  starter_code: string;
-  name: string;
+  onCopy: () => void;
+  onReset: () => void;
+  settings: EditorSettings;
+  onSettingsChange: (patch: Partial<EditorSettings>) => void;
 };
 
 export default function EditorActions({
-  startStreaming,
-  toggleStartStreaming,
-  handleCodeDownload,
-  setValue,
-  fontSize,
-  setFontSize,
-  tabSpace,
-  setTabSpace,
-  lineHeight,
-  setLineHeight,
-  intellisenseActive,
-  setIntellisenseActive,
+  fileName,
+  isDirty,
+  canStream,
+  isStreaming,
+  onToggleStreaming,
   copied,
-  starter_code,
-  name,
+  onCopy,
+  onReset,
+  settings,
+  onSettingsChange,
 }: EditorActionsProps) {
   return (
-    <div className="dark:text-almond text-charcoal ml-auto flex gap-4">
-      <Button
-        variant={"ghost"}
-        size={"icon"}
-        onClick={toggleStartStreaming}
-        className="cursor-pointer hover:bg-transparent"
+    <div className="flex h-11 shrink-0 items-center gap-1 border-b pr-2 pl-4">
+      <div
+        className="flex min-w-0 items-center gap-2 text-xs"
+        title={
+          isDirty ? "Saving…" : "Saved in this browser. ⌘/Ctrl + S also formats."
+        }
       >
-        {startStreaming ? <Pause size={16} /> : <Play size={16} />}
-      </Button>
+        <span className="truncate font-mono">{fileName}</span>
+        <span
+          aria-hidden
+          className={cn(
+            "bg-foreground/50 size-1.5 rounded-full transition-opacity duration-(--duration-fast)",
+            isDirty ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <span className="sr-only" aria-live="polite">
+          {isDirty ? "Unsaved changes" : "All changes saved"}
+        </span>
+      </div>
 
-      <Button
-        variant={"ghost"}
-        size={"icon"}
-        onClick={handleCodeDownload}
-        className="cursor-pointer hover:bg-transparent"
-      >
-        {copied ? <CheckCheck size={16} /> : <Copy size={16} />}
-      </Button>
-
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button
-            variant={"ghost"}
-            size={"icon"}
-            className="cursor-pointer hover:bg-transparent"
+      <div className="ml-auto flex items-center gap-0.5">
+        {canStream && (
+          <WithTooltip
+            label={isStreaming ? "Stop streaming" : "Stream to spectators"}
           >
-            <Settings size={16} />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="end"
-          className="bg-almond border-charcoal/20 dark:bg-charcoal dark:border-almond/20 dark:text-almond text-charcoal"
-        >
-          <div className="space-y-3">
-            <NumberSetting
-              label="Font Size"
-              value={fontSize}
-              min={8}
-              max={32}
-              onChange={setFontSize}
-            />
-            <NumberSetting
-              label="Tab Space"
-              value={tabSpace}
-              min={1}
-              max={8}
-              onChange={setTabSpace}
-            />
-            <NumberSetting
-              label="Line Height"
-              value={lineHeight}
-              min={10}
-              max={30}
-              step={1}
-              onChange={setLineHeight}
-            />
-            <Separator className="my-4" />
-            <div className="flex items-center justify-between">
-              <Label htmlFor="wrap-text" className="text-sm font-medium">
-                Intellisense
-              </Label>
-              <Switch
-                id="wrap-text"
-                checked={intellisenseActive}
-                onCheckedChange={setIntellisenseActive}
-              />
-            </div>
-          </div>
-        </PopoverContent>
-      </Popover>
+            <Button
+              variant="ghost"
+              size={isStreaming ? "sm" : "icon-sm"}
+              onClick={onToggleStreaming}
+              aria-pressed={isStreaming}
+              aria-label={isStreaming ? "Stop streaming" : "Start streaming"}
+              className={cn(!isStreaming && iconButton)}
+            >
+              {isStreaming ? (
+                <>
+                  <span className="bg-destructive size-1.5 rounded-full" />
+                  <span className="text-xs">Live</span>
+                </>
+              ) : (
+                <Radio />
+              )}
+            </Button>
+          </WithTooltip>
+        )}
 
-      <Button
-        variant={"ghost"}
-        size={"icon"}
-        onClick={() => {
-          setValue(String(unescapeCode(starter_code)));
-          if (window) {
-            window.localStorage.removeItem(`${name}-code`);
-          }
-        }}
-        className="cursor-pointer hover:bg-transparent"
-      >
-        <RotateCcw size={16} />
-      </Button>
+        <WithTooltip label={copied ? "Copied" : "Copy code"}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onCopy}
+            aria-label="Copy code"
+            className={iconButton}
+          >
+            {copied ? <Check /> : <Copy />}
+          </Button>
+        </WithTooltip>
+
+        <ResetButton onReset={onReset} />
+        <SettingsButton settings={settings} onChange={onSettingsChange} />
+      </div>
     </div>
   );
 }
 
-type NumberSettingProps = {
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  step?: number;
-  onChange: (value: number) => void;
-};
+function WithTooltip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip delayDuration={TOOLTIP_DELAY}>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
 
-function NumberSetting({
-  label,
-  value,
-  min = 1,
-  max = 100,
-  step = 1,
-  onChange,
-}: NumberSettingProps) {
-  const increment = () => {
-    if (value < max) {
-      onChange(value + step);
-    }
-  };
-
-  const decrement = () => {
-    if (value > min) {
-      onChange(value - step);
-    }
-  };
+function ResetButton({ onReset }: { onReset: () => void }) {
+  const [open, setOpen] = useState(false);
 
   return (
-    <div className="flex items-center justify-between">
-      <Label
-        htmlFor={label.toLowerCase().replace(/\s+/g, "-")}
-        className="text-sm font-medium"
-      >
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip delayDuration={TOOLTIP_DELAY}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Reset to starter code"
+              className={iconButton}
+            >
+              <RotateCcw />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Reset to starter code</TooltipContent>
+      </Tooltip>
+      <PopoverContent align="end" className="w-64 space-y-3">
+        <div className="space-y-1">
+          <p className="text-sm font-medium">Reset to starter code?</p>
+          <p className="text-muted-foreground text-xs leading-relaxed">
+            Your current code for this problem will be replaced.
+          </p>
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => {
+              onReset();
+              setOpen(false);
+            }}
+          >
+            Reset
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function SettingsButton({
+  settings,
+  onChange,
+}: {
+  settings: EditorSettings;
+  onChange: (patch: Partial<EditorSettings>) => void;
+}) {
+  return (
+    <Popover>
+      <Tooltip delayDuration={TOOLTIP_DELAY}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Editor settings"
+              className={iconButton}
+            >
+              <Settings2 />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Editor settings</TooltipContent>
+      </Tooltip>
+      <PopoverContent align="end" className="w-64">
+        <p className="mb-3 text-sm font-medium">Editor settings</p>
+        <div className="space-y-3">
+          <Stepper
+            label="Font size"
+            value={settings.fontSize}
+            min={10}
+            max={24}
+            step={1}
+            format={(v) => `${v}px`}
+            onChange={(fontSize) => onChange({ fontSize })}
+          />
+          <Stepper
+            label="Line height"
+            value={settings.lineHeight}
+            min={1.2}
+            max={2.2}
+            step={0.1}
+            format={(v) => v.toFixed(1)}
+            onChange={(lineHeight) => onChange({ lineHeight })}
+          />
+          <Stepper
+            label="Tab size"
+            value={settings.tabSize}
+            min={1}
+            max={8}
+            step={1}
+            format={(v) => `${v}`}
+            onChange={(tabSize) => onChange({ tabSize })}
+          />
+          <Separator />
+          <SwitchRow
+            label="Word wrap"
+            checked={settings.wordWrap}
+            onChange={(wordWrap) => onChange({ wordWrap })}
+          />
+          <SwitchRow
+            label="IntelliSense"
+            hint="Suggestions and error squiggles"
+            checked={settings.intellisense}
+            onChange={(intellisense) => onChange({ intellisense })}
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  min,
+  max,
+  step,
+  format,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  format: (value: number) => string;
+  onChange: (value: number) => void;
+}) {
+  const id = useId();
+  // Round to avoid 1.2000000002 from float steps.
+  const clamp = (v: number) =>
+    Math.min(max, Math.max(min, Math.round(v * 10) / 10));
+
+  return (
+    <div className="flex items-center justify-between" role="group" aria-labelledby={id}>
+      <span id={id} className="text-sm">
         {label}
-      </Label>
+      </span>
       <div className="flex items-center">
         <Button
           variant="outline"
-          size="icon"
-          className="bg-almond dark:bg-charcoal h-8 w-8 rounded-r-none"
-          onClick={decrement}
+          size="icon-sm"
+          className="rounded-r-none"
+          onClick={() => onChange(clamp(value - step))}
           disabled={value <= min}
+          aria-label={`Decrease ${label.toLowerCase()}`}
         >
-          <Minus className="h-3 w-3" />
-          <span className="sr-only">Decrease {label}</span>
+          <Minus className="size-3" />
         </Button>
-        <div className="border-input bg-almond dark:bg-charcoal flex h-8 w-10 items-center justify-center border border-x-0 text-sm tabular-nums">
-          {value}
-        </div>
+        <output
+          aria-live="polite"
+          className="border-input flex h-8 w-12 items-center justify-center border-y text-xs tabular-nums"
+        >
+          {format(value)}
+        </output>
         <Button
           variant="outline"
-          size="icon"
-          className="bg-almond dark:bg-charcoal h-8 w-8 rounded-l-none"
-          onClick={increment}
+          size="icon-sm"
+          className="rounded-l-none"
+          onClick={() => onChange(clamp(value + step))}
           disabled={value >= max}
+          aria-label={`Increase ${label.toLowerCase()}`}
         >
-          <Plus className="h-3 w-3" />
-          <span className="sr-only">Increase {label}</span>
+          <Plus className="size-3" />
         </Button>
       </div>
+    </div>
+  );
+}
+
+function SwitchRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <Label htmlFor={id} className="flex flex-col items-start gap-0.5 font-normal">
+        <span className="text-sm">{label}</span>
+        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+      </Label>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }

@@ -52,7 +52,7 @@ export function AppSidebar({ ...props }: ComponentProps<typeof Sidebar>) {
     >
       <div
         className={cn(
-          "dark:hover:shadow-almond relative h-full overflow-hidden rounded-md transition-shadow hover:shadow-xl dark:hover:shadow-xs",
+          "relative h-full overflow-hidden rounded-md",
           !isMobile && "my-6",
           !open && "cursor-pointer",
         )}

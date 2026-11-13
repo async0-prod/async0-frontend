@@ -1,43 +1,79 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { Editor, Monaco } from "@monaco-editor/react";
-import { editor } from "monaco-editor";
-import { Dot } from "lucide-react";
 import {
-  CodeRunResult,
-  CodeSubmitResult,
-  Problem,
-  UserRole,
-} from "@/lib/types";
-import { Tabs, TabsList } from "@radix-ui/react-tabs";
-import EditorConsole from "./editor-console";
-import EditorActions from "./editor-actions";
-import EditorButtons from "./editor-buttons";
-import { unescapeCode } from "@/lib/utils";
-// import { toast } from "sonner";
-import { Publisher } from "@/app/ws/publisher";
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { Editor, type Monaco } from "@monaco-editor/react";
+import type { editor, IDisposable } from "monaco-editor";
+import { useTheme } from "next-themes";
 import { env } from "next-runtime-env";
-import { getClientSideSession } from "@/lib/auth";
-import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { ImperativePanelHandle } from "react-resizable-panels";
+import { useDebounceCallback, useLocalStorage } from "usehooks-ts";
+
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable";
+import { firaCode } from "@/app/fonts";
+import { Publisher } from "@/app/ws/publisher";
+import { defineAsync0Themes, EDITOR_THEMES } from "@/lib/monaco-themes";
+import type { CodeRunResult, CodeSubmitResult, Problem } from "@/lib/types";
+import { unescapeCode } from "@/lib/utils";
+import EditorActions, {
+  DEFAULT_EDITOR_SETTINGS,
+  type EditorSettings,
+} from "./editor-actions";
+import EditorButtons from "./editor-buttons";
+import EditorConsole, { type ConsoleMode } from "./editor-console";
+import { EditorSkeleton } from "./workspace-skeleton";
+
+const codeStorageKey = (problemName: string) => `${problemName}-code`;
+const SETTINGS_KEY = "async0:editor-settings";
+const AUTOSAVE_DELAY_MS = 600;
+
+function readSavedCode(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+type Stream = {
+  publisher: Publisher;
+  disposables: IDisposable[];
+  scrollTimer?: ReturnType<typeof setTimeout>;
+};
 
 type CodeEditorProps = {
-  problem?: Problem;
-  handleRun: (value: string) => void;
-  handleSubmit: (value: string) => void;
+  problem: Problem;
+  canStream: boolean;
+  publisherId?: string;
+  handleRun: (code: string) => void;
+  handleSubmit: (code: string) => void;
   clearConsole: () => void;
   problemRunResult: CodeRunResult | null;
   problemSubmitResult: CodeSubmitResult | null;
   isRunPending: boolean;
   isSubmitPending: boolean;
-  consoleMode: "run" | "submit" | null;
+  consoleMode: ConsoleMode;
+  consolePanelRef: RefObject<ImperativePanelHandle | null>;
   isConsoleOpen: boolean;
+  onConsoleOpenChange: (open: boolean) => void;
   toggleConsole: () => void;
 };
 
 export default function CodeEditor({
   problem,
+  canStream,
+  publisherId,
   handleRun,
   handleSubmit,
   clearConsole,
@@ -46,128 +82,212 @@ export default function CodeEditor({
   isRunPending,
   isSubmitPending,
   consoleMode,
+  consolePanelRef,
   isConsoleOpen,
+  onConsoleOpenChange,
   toggleConsole,
 }: CodeEditorProps) {
+  const { resolvedTheme } = useTheme();
   const monacoRef = useRef<Monaco | null>(null);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const consoleRef = useRef<HTMLDivElement>(null);
 
-  const [codeSaved, setCodeSaved] = useState<boolean>(false);
-  const [isCodeSavePending, startCodeSaveTransition] = useTransition();
-  const [fontSize, setFontSize] = useState<number>(16);
-  const [tabSpace, setTabSpace] = useState<number>(2);
-  const [lineHeight, setLineHeight] = useState<number>(23);
-  const [intellisenseActive, setIntellisenseActive] = useState<boolean>(false);
-  const [copied, setCopied] = useState<boolean>(false);
-  const [value, setValue] = useState<string>(
-    String(unescapeCode(problem?.starter_code ?? "")),
+  // ---- Code + autosave -----------------------------------------------------
+  const storageKey = codeStorageKey(problem.name);
+  const starterCode = String(unescapeCode(problem.starter_code) ?? "");
+  const [value, setValue] = useState(
+    () => readSavedCode(storageKey) ?? starterCode,
   );
-  const [startStreaming, setStartStreaming] = useState<boolean>(false);
-  const [publisher, setPublisher] = useState<Publisher | null>(null);
+  const [savedValue, setSavedValue] = useState(value);
+  const isDirty = value !== savedValue;
 
-  const { data: session } = useQuery({
-    queryKey: ["session"],
-    queryFn: () => getClientSideSession(),
+  const persist = useCallback(
+    (code: string) => {
+      try {
+        window.localStorage.setItem(storageKey, code);
+        setSavedValue(code);
+      } catch {
+        // Storage full or blocked: leave the "unsaved" indicator on.
+      }
+    },
+    [storageKey],
+  );
+  const debouncedPersist = useDebounceCallback(persist, AUTOSAVE_DELAY_MS);
+
+  function handleChange(next: string | undefined) {
+    const code = next ?? "";
+    setValue(code);
+    debouncedPersist(code);
+  }
+
+  function resetCode() {
+    debouncedPersist.cancel();
+    setValue(starterCode);
+    setSavedValue(starterCode);
+    window.localStorage.removeItem(storageKey);
+  }
+
+  const [copied, setCopied] = useState(false);
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Couldn't copy to the clipboard.");
+    }
+  }
+
+  // ---- Settings (persisted per browser) ------------------------------------
+  const [storedSettings, setStoredSettings] = useLocalStorage<
+    Partial<EditorSettings>
+  >(SETTINGS_KEY, DEFAULT_EDITOR_SETTINGS);
+  const settings: EditorSettings = {
+    ...DEFAULT_EDITOR_SETTINGS,
+    ...storedSettings,
+  };
+  const { fontSize, lineHeight, tabSize, wordWrap, intellisense } = settings;
+
+  const options = useMemo<editor.IStandaloneEditorConstructionOptions>(
+    () => ({
+      automaticLayout: true, // follow the resizable panels
+      fontFamily: firaCode.style.fontFamily,
+      fontLigatures: true,
+      fontSize,
+      lineHeight, // < 8 is treated by Monaco as a multiplier of fontSize
+      tabSize,
+      insertSpaces: true,
+      detectIndentation: false,
+      wordWrap: wordWrap ? "on" : "off",
+      // IntelliSense
+      quickSuggestions: intellisense,
+      suggestOnTriggerCharacters: intellisense,
+      hover: { enabled: intellisense },
+      parameterHints: { enabled: intellisense },
+      wordBasedSuggestions: intellisense ? "currentDocument" : "off",
+      inlineSuggest: { enabled: intellisense },
+      tabCompletion: intellisense ? "on" : "off",
+      suggest: { showFunctions: false },
+      // Calm, focused chrome
+      minimap: { enabled: false },
+      stickyScroll: { enabled: false },
+      bracketPairColorization: { enabled: false },
+      guides: { indentation: true, bracketPairs: false },
+      renderLineHighlight: "line",
+      renderLineHighlightOnlyWhenFocus: true,
+      overviewRulerBorder: false,
+      overviewRulerLanes: 0,
+      hideCursorInOverviewRuler: true,
+      lineNumbersMinChars: 3,
+      padding: { top: 16, bottom: 16 },
+      scrollBeyondLastLine: false,
+      // High-frequency interactions get no animation.
+      cursorBlinking: "smooth",
+      cursorSmoothCaretAnimation: "off",
+      smoothScrolling: false,
+      formatOnPaste: true,
+      fixedOverflowWidgets: true,
+      copyWithSyntaxHighlighting: false,
+      scrollbar: {
+        verticalScrollbarSize: 10,
+        horizontalScrollbarSize: 10,
+        alwaysConsumeMouseWheel: false,
+        useShadows: false,
+      },
+      ariaLabel: `Code editor for ${problem.name}`,
+    }),
+    [fontSize, lineHeight, tabSize, wordWrap, intellisense, problem.name],
+  );
+
+  // Diagnostics (red squiggles) follow the IntelliSense toggle.
+  useEffect(() => {
+    if (monacoRef.current) applyDiagnostics(monacoRef.current, intellisense);
+  }, [intellisense]);
+
+  // ---- Keyboard shortcuts --------------------------------------------------
+  // Monaco commands are registered once, so they read the latest handlers here.
+  const actionsRef = useRef({ run: handleRun, submit: handleSubmit, save: persist });
+  useEffect(() => {
+    actionsRef.current = { run: handleRun, submit: handleSubmit, save: persist };
   });
 
+  // Same shortcuts when focus is outside the editor (e.g. after clicking a tab).
   useEffect(() => {
-    if (!problem) return;
-    const val = window.localStorage.getItem(`${problem.name}-code`);
-    if (val) setValue(val);
-  }, [problem, problem?.name]);
-
-  useEffect(() => {
-    const monaco = monacoRef.current;
-    if (!monaco) return;
-
-    monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: !intellisenseActive,
-      noSyntaxValidation: !intellisenseActive,
-    });
-
-    monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: !intellisenseActive,
-      noSyntaxValidation: !intellisenseActive,
-    });
-  }, [intellisenseActive]);
-
-  function handleMount(editor: editor.IStandaloneCodeEditor, monaco: Monaco) {
-    editorRef.current = editor;
-    editor.focus();
-
-    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      startCodeSaveTransition(() => {
-        editor.getAction("editor.action.formatDocument")?.run();
-        if (window) {
-          window.localStorage.setItem(`${name}-code`, editor.getValue());
-        }
-        setCodeSaved(true);
-      });
-    });
-  }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.key !== "Enter" || !(e.metaKey || e.ctrlKey))
+        return;
+      const ed = editorRef.current;
+      if (!ed || ed.hasTextFocus()) return; // Monaco handles its own
+      e.preventDefault();
+      const code = ed.getValue();
+      if (e.shiftKey) actionsRef.current.submit(code);
+      else actionsRef.current.run(code);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   function handleBeforeMount(monaco: Monaco) {
     monacoRef.current = monaco;
-    monaco.editor.defineTheme("custom", {
-      base: "vs-dark",
-      inherit: true,
-      rules: [
-        { token: "", foreground: "D4D4D4", background: "1E1E1E" },
-        { token: "comment", foreground: "6A9955", fontStyle: "italic" },
-        { token: "keyword", foreground: "569CD6" },
-        { token: "identifier", foreground: "9CDCFE" },
-        { token: "string", foreground: "CE9178" },
-        { token: "number", foreground: "B5CEA8" },
-        { token: "delimiter", foreground: "D4D4D4" },
-      ],
-      colors: {
-        "editor.background": "#1E1E1E",
-        "editor.foreground": "#D4D4D4",
-        "editor.lineHighlightBackground": "#2A2A2A",
-        "editorLineNumber.foreground": "#858585",
-        "editorLineNumber.activeForeground": "#C6C6C6",
-        "editorCursor.foreground": "#AEAFAD",
-        "editor.selectionBackground": "#264F78",
-        "editor.inactiveSelectionBackground": "#3A3D41",
-        "editorIndentGuide.background": "#404040",
-        "editorIndentGuide.activeBackground": "#707070",
-      },
+    defineAsync0Themes(monaco);
+    applyDiagnostics(monaco, intellisense);
+  }
+
+  function handleMount(ed: editor.IStandaloneCodeEditor, monaco: Monaco) {
+    editorRef.current = ed;
+    // Don't pop the on-screen keyboard on touch devices.
+    if (window.matchMedia("(pointer: fine)").matches) ed.focus();
+
+    const { KeyMod, KeyCode } = monaco;
+    ed.addCommand(KeyMod.CtrlCmd | KeyCode.Enter, () =>
+      actionsRef.current.run(ed.getValue()),
+    );
+    ed.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Enter, () =>
+      actionsRef.current.submit(ed.getValue()),
+    );
+    ed.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => {
+      const format = ed.getAction("editor.action.formatDocument");
+      const save = () => actionsRef.current.save(ed.getValue());
+      if (format) void format.run().then(save);
+      else save();
     });
+
+    // Monaco measures glyphs on mount; re-measure once Fira Code has loaded.
+    void document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
   }
 
-  function handleCodeDownload() {
-    navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }
+  // ---- Live streaming (admins) ---------------------------------------------
+  // Held in state (not a ref) so the unmount cleanup can read it safely.
+  const [stream] = useState<{ current: Stream | null }>(() => ({
+    current: null,
+  }));
+  const [isStreaming, setIsStreaming] = useState(false);
 
-  function toggleStartStreaming() {
-    // toast.info("Streaming feature coming soon...");
-    // return;
+  const stopStreaming = useCallback(() => {
+    const s = stream.current;
+    if (!s) return;
+    s.disposables.forEach((d) => d.dispose());
+    clearTimeout(s.scrollTimer);
+    s.publisher.disconnect();
+    stream.current = null;
+    setIsStreaming(false);
+  }, [stream]);
 
-    if (!session) return;
-    if (session.data.role != UserRole.ADMIN) {
-      toast.info("You must be an admin to start streaming");
-      return;
-    }
+  useEffect(() => stopStreaming, [stopStreaming]);
 
-    if (!startStreaming) {
-      const publisher = Publisher.getInstance(
-        env("NEXT_PUBLIC_WS_URL")!,
-        session.data.id,
-      );
-      setPublisher(publisher);
-      setStartStreaming(true);
+  function startStreaming() {
+    const ed = editorRef.current;
+    const model = ed?.getModel();
+    if (!ed || !model || !publisherId) return;
 
-      const editor = editorRef.current;
-      if (!editor) return;
+    const publisher = Publisher.getInstance(
+      env("NEXT_PUBLIC_WS_URL")!,
+      publisherId,
+    );
+    const s: Stream = { publisher, disposables: [] };
 
-      const model = editor.getModel();
-      if (!model) return;
-
+    s.disposables.push(
       model.onDidChangeContent((e) => {
-        const event = {
+        publisher.publish({
           type: "editor-content-change",
           timestamp: Date.now(),
           fullContent: model.getValue(),
@@ -181,175 +301,122 @@ export default function CodeEditor({
             text: change.text,
             rangeLength: change.rangeLength,
           })),
-        };
-
-        publisher.publish(event);
-      });
-
-      editor.onDidChangeCursorSelection((e) => {
-        const event = {
+        });
+      }),
+      ed.onDidChangeCursorSelection((e) => {
+        publisher.publish({
           type: "cursor-change",
           timestamp: Date.now(),
           fullContent: model.getValue(),
           changes: e.selection
             ? [
-                {
-                  startLineNumber: e.selection.startLineNumber,
-                  startColumn: e.selection.startColumn,
-                  endLineNumber: e.selection.endLineNumber,
-                  endColumn: e.selection.endColumn,
-                },
-              ]
+              {
+                startLineNumber: e.selection.startLineNumber,
+                startColumn: e.selection.startColumn,
+                endLineNumber: e.selection.endLineNumber,
+                endColumn: e.selection.endColumn,
+              },
+            ]
             : [],
-        };
-
-        publisher.publish(event);
-      });
-
-      let scrollThrottleTimer: NodeJS.Timeout;
-      editor.onDidScrollChange((e) => {
-        clearTimeout(scrollThrottleTimer);
-        scrollThrottleTimer = setTimeout(() => {
-          const event = {
+        });
+      }),
+      ed.onDidScrollChange((e) => {
+        clearTimeout(s.scrollTimer);
+        s.scrollTimer = setTimeout(() => {
+          publisher.publish({
             type: "scroll-change",
             timestamp: Date.now(),
             fullContent: model.getValue(),
-            changes: {
-              scrollTop: e.scrollTop,
-              scrollLeft: e.scrollLeft,
-            },
-          };
-
-          publisher.publish(event);
+            changes: { scrollTop: e.scrollTop, scrollLeft: e.scrollLeft },
+          });
         }, 32);
-      });
-    } else {
-      publisher?.disconnect();
-      setPublisher(null);
-      setStartStreaming(false);
-    }
+      }),
+    );
+
+    stream.current = s;
+    setIsStreaming(true);
   }
 
-  if (!problem) return null;
-
-  const { starter_code, name } = problem;
-
+  // ---- Layout --------------------------------------------------------------
   return (
-    <div className="p-1.5">
-      <Tabs className="py-2">
-        <TabsList className="flex items-center">
-          <div className="dark:text-almond text-charcoal flex items-center">
-            <Dot
-              className={`${codeSaved && "text-green-600"} ${isCodeSavePending && "text-yellow-600"}`}
-            />
-            {codeSaved ? (
-              <p
-                className={`${codeSaved && "text-green-600"} ${isCodeSavePending && "text-yellow-600"} -ml-1 text-xs italic`}
-              >
-                Saved
-              </p>
-            ) : (
-              <p className={`-ml-1 text-xs`}>Unsaved</p>
-            )}
-            {isCodeSavePending && (
-              <p
-                className={` ${codeSaved && "text-green-600"} ${isCodeSavePending && "text-yellow-600"} -ml-1 text-xs italic`}
-              >
-                Saving...
-              </p>
-            )}
-          </div>
+    <div className="bg-card flex h-full min-h-0 flex-col overflow-hidden rounded-xl border">
+      <EditorActions
+        fileName="solution.js"
+        isDirty={isDirty}
+        canStream={canStream}
+        isStreaming={isStreaming}
+        onToggleStreaming={isStreaming ? stopStreaming : startStreaming}
+        copied={copied}
+        onCopy={copyCode}
+        onReset={resetCode}
+        settings={settings}
+        onSettingsChange={(patch) => setStoredSettings({ ...settings, ...patch })}
+      />
 
-          <EditorActions
-            startStreaming={startStreaming}
-            toggleStartStreaming={toggleStartStreaming}
-            handleCodeDownload={handleCodeDownload}
-            setValue={setValue}
-            fontSize={fontSize}
-            setFontSize={setFontSize}
-            tabSpace={tabSpace}
-            setTabSpace={setTabSpace}
-            lineHeight={lineHeight}
-            setLineHeight={setLineHeight}
-            intellisenseActive={intellisenseActive}
-            setIntellisenseActive={setIntellisenseActive}
-            copied={copied}
-            starter_code={starter_code}
-            name={name}
+      <ResizablePanelGroup direction="vertical" className="min-h-0 flex-1">
+        <ResizablePanel id="code" order={1} defaultSize={100} minSize={30}>
+          <Editor
+            height="100%"
+            value={value}
+            defaultLanguage="javascript"
+            theme={
+              resolvedTheme === "light"
+                ? EDITOR_THEMES.light
+                : EDITOR_THEMES.dark
+            }
+            beforeMount={handleBeforeMount}
+            onMount={handleMount}
+            onChange={handleChange}
+            loading={<EditorSkeleton />}
+            options={options}
           />
-        </TabsList>
-      </Tabs>
+        </ResizablePanel>
 
-      <div className="relative overflow-hidden rounded-lg">
-        <Editor
-          value={value}
-          height="60vh"
-          defaultLanguage="javascript"
-          theme="custom"
-          onChange={(value) => setValue(value || "")}
-          onMount={handleMount}
-          beforeMount={handleBeforeMount}
-          options={{
-            quickSuggestions: intellisenseActive,
-            suggestOnTriggerCharacters: intellisenseActive,
-            hover: { enabled: intellisenseActive },
-            parameterHints: { enabled: intellisenseActive },
-            wordBasedSuggestions: intellisenseActive
-              ? "currentDocument"
-              : "off",
-            inlineSuggest: { enabled: intellisenseActive },
-            tabCompletion: intellisenseActive ? "on" : "off",
-            fontSize: 14,
-            fontFamily: "Fira Code, monospace",
-            fontLigatures: true,
-            wordWrap: "on",
-            minimap: { enabled: false },
-            bracketPairColorization: { enabled: true },
-            cursorBlinking: "smooth",
-            formatOnPaste: true,
-            lineNumbers: "on",
-            lineHeight: 22,
-            padding: { top: 20 },
-            scrollBeyondLastLine: false,
-            smoothScrolling: true,
-            scrollbar: {
-              verticalScrollbarSize: 10,
-              horizontalScrollbarSize: 10,
-              handleMouseWheel: true,
-              alwaysConsumeMouseWheel: false,
-            },
-            guides: { bracketPairs: false, indentation: false },
-            renderLineHighlight: "all",
-            renderLineHighlightOnlyWhenFocus: true,
-            overviewRulerBorder: false,
-            overviewRulerLanes: 0,
-            hideCursorInOverviewRuler: true,
-            copyWithSyntaxHighlighting: true,
-            suggest: {
-              showFunctions: false,
-            },
-          }}
-        />
+        <ResizableHandle className="data-[resize-handle-state=drag]:bg-ring data-[resize-handle-state=hover]:bg-ring/60 transition-colors" />
 
-        <EditorConsole
-          isConsoleOpen={isConsoleOpen}
-          consoleRef={consoleRef}
-          clearConsole={clearConsole}
-          problemRunResult={problemRunResult}
-          problemSubmitResult={problemSubmitResult}
-          isRunPending={isRunPending}
-          isSubmitPending={isSubmitPending}
-          consoleMode={consoleMode}
-        />
-      </div>
+        <ResizablePanel
+          id="console"
+          order={2}
+          ref={consolePanelRef}
+          collapsible
+          collapsedSize={0}
+          defaultSize={0}
+          minSize={20}
+          onCollapse={() => onConsoleOpenChange(false)}
+          onExpand={() => onConsoleOpenChange(true)}
+        >
+          <EditorConsole
+            consoleMode={consoleMode}
+            clearConsole={clearConsole}
+            problemRunResult={problemRunResult}
+            problemSubmitResult={problemSubmitResult}
+            isRunPending={isRunPending}
+            isSubmitPending={isSubmitPending}
+          />
+        </ResizablePanel>
+      </ResizablePanelGroup>
 
       <EditorButtons
-        value={value}
-        toggleConsole={toggleConsole}
         isConsoleOpen={isConsoleOpen}
-        handleRun={handleRun}
-        handleSubmit={handleSubmit}
+        toggleConsole={toggleConsole}
+        onRun={() => handleRun(editorRef.current?.getValue() ?? value)}
+        onSubmit={() => handleSubmit(editorRef.current?.getValue() ?? value)}
+        isRunPending={isRunPending}
+        isSubmitPending={isSubmitPending}
       />
     </div>
+  );
+}
+
+function applyDiagnostics(monaco: Monaco, enabled: boolean) {
+  const diagnostics = {
+    noSemanticValidation: !enabled,
+    noSyntaxValidation: !enabled,
+  };
+  monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions(
+    diagnostics,
+  );
+  monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions(
+    diagnostics,
   );
 }

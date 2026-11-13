@@ -1,62 +1,79 @@
 "use client";
 
+import { ChevronUp, Loader2, Play, Send, SquareTerminal } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
-import { ChevronUp, Send } from "lucide-react";
+import { Kbd } from "@/components/ui/kbd";
+import { useModKey } from "@/hooks/use-mod-key";
+import { cn } from "@/lib/utils";
 
 type EditorButtonsProps = {
-  value: string;
-  toggleConsole: () => void;
   isConsoleOpen: boolean;
-  handleRun: (value: string) => void;
-  handleSubmit: (value: string) => void;
+  toggleConsole: () => void;
+  onRun: () => void;
+  onSubmit: () => void;
+  isRunPending: boolean;
+  isSubmitPending: boolean;
 };
 
 export default function EditorButtons({
-  value,
-  toggleConsole,
   isConsoleOpen,
-  handleRun,
-  handleSubmit,
+  toggleConsole,
+  onRun,
+  onSubmit,
+  isRunPending,
+  isSubmitPending,
 }: EditorButtonsProps) {
+  const mod = useModKey();
+  const busy = isRunPending || isSubmitPending;
+
   return (
-    <div className="flex w-full justify-end gap-2 pt-4">
+    <div className="flex h-12 shrink-0 items-center gap-2 border-t px-2">
       <Button
-        size="lg"
-        className="bg-charcoal hover:bg-charcoal text-almond dark:border-almond/20 mr-auto cursor-pointer dark:border"
+        variant="ghost"
+        size="sm"
         onClick={toggleConsole}
+        aria-expanded={isConsoleOpen}
+        aria-controls="editor-console"
+        className="text-muted-foreground hover:text-foreground"
       >
+        <SquareTerminal />
         Console
         <ChevronUp
-          className={` ${isConsoleOpen ? "rotate-180 transition-all duration-400 ease-in-out" : "transition-all duration-400 ease-in-out"} `}
-          size="14"
+          aria-hidden
+          className={cn(
+            "ease-out-quart transition-transform duration-(--duration-fast)",
+            isConsoleOpen && "rotate-180",
+          )}
         />
       </Button>
 
-      <Button
-        variant="outline"
-        size="lg"
-        className="border-charcoal/50 text-charcoal bg-almond hover:bg-almond dark:text-almond dark:border-almond/20 cursor-pointer dark:border"
-        type="submit"
-        onClick={() => {
-          handleRun(value);
-        }}
-        // disabled={isPending}
-      >
-        Run
-      </Button>
+      <div className="ml-auto flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onRun}
+          disabled={busy}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+        >
+          {isRunPending ? <Loader2 className="animate-spin" /> : <Play />}
+          Run
+          <Kbd className="hidden xl:inline-flex">{mod} ↵</Kbd>
+        </Button>
 
-      <Button
-        size="lg"
-        type="submit"
-        className="bg-charcoal hover:bg-charcoal text-almond dark:border-almond/20 cursor-pointer dark:border"
-        onClick={() => {
-          handleSubmit(value);
-        }}
-        // disabled={isPending}
-      >
-        Submit
-        <Send size={13} />
-      </Button>
+        <Button
+          size="sm"
+          onClick={onSubmit}
+          disabled={busy}
+          aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
+        >
+          {isSubmitPending ? <Loader2 className="animate-spin" /> : <Send />}
+          {isSubmitPending ? "Submitting" : "Submit"}
+          <Kbd className="border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground/80 hidden xl:inline-flex">
+            {mod} ⇧ ↵
+          </Kbd>
+        </Button>
+      </div>
     </div>
   );
 }

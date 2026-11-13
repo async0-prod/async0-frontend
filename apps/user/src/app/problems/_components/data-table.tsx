@@ -1,10 +1,10 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import {
-  Column,
-  ColumnDef,
-  ColumnFiltersState,
-  SortingState,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type SortingState,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
@@ -12,7 +12,18 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
+import { Search } from "lucide-react";
 
+import { DataTablePagination } from "@/components/data-table-pagination";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -21,42 +32,26 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Input } from "@/components/ui/input";
-import { useMemo, useState } from "react";
-import { DataTablePagination } from "@/components/data-table-pagination";
-import { Problem, TanstackProblem } from "@/lib/types";
-
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import type { TanstackProblem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
-  handleRowClick: (slug: string, name: string) => void;
 }
 
 export function DataTable<TData, TValue>({
   columns,
   data,
-  handleRowClick,
 }: DataTableProps<TData, TValue>) {
-  // const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
 
   const uniqueTopics = useMemo(() => {
-    if (!data || data.length === 0) return [];
-
     const topics = new Set<string>();
     (data as TanstackProblem[]).forEach((problem) => {
       problem.topic_names?.forEach((topic) => topics.add(topic));
     });
-
     return Array.from(topics).sort();
   }, [data]);
 
@@ -69,88 +64,89 @@ export function DataTable<TData, TValue>({
     getSortedRowModel: getSortedRowModel(),
     onColumnFiltersChange: setColumnFilters,
     getFilteredRowModel: getFilteredRowModel(),
-    state: {
-      sorting,
-      columnFilters,
-    },
+    state: { sorting, columnFilters },
   });
 
-  const topicFilterValue = table
-    .getColumn("topic_names")
-    ?.getFilterValue() as string;
-
-  const handleTopicFilter = (value: string) => {
-    if (value === "all") {
-      table.getColumn("topic_names")?.setFilterValue(undefined);
-    } else {
-      table.getColumn("topic_names")?.setFilterValue(value);
-    }
-  };
+  const nameFilter = (table.getColumn("name")?.getFilterValue() as string) ?? "";
+  const topicFilter = table.getColumn("topic_names")?.getFilterValue() as
+    | string
+    | undefined;
+  const hasFilters = !!nameFilter || !!topicFilter;
 
   return (
-    <div className="text-charcoal dark:text-almond flex w-full flex-col gap-2.5 overflow-auto">
-      <div className="flex items-center pb-2">
-        <div>
+    <div className="flex w-full flex-col gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative w-full sm:max-w-xs">
+          <Search
+            aria-hidden
+            className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+          />
           <Input
-            placeholder="Filter problems..."
-            value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
-            onChange={(event) =>
-              table.getColumn("name")?.setFilterValue(event.target.value)
+            type="search"
+            aria-label="Search problems"
+            placeholder="Search problems"
+            value={nameFilter}
+            onChange={(e) =>
+              table.getColumn("name")?.setFilterValue(e.target.value)
             }
-            className="dark:border-almond border-almond-darker max-w-sm"
+            className="bg-card pl-8"
           />
         </div>
-        <div className="ml-auto">
-          <Select
-            value={topicFilterValue || "all"}
-            onValueChange={handleTopicFilter}
+
+        <Select
+          value={topicFilter ?? "all"}
+          onValueChange={(value) =>
+            table
+              .getColumn("topic_names")
+              ?.setFilterValue(value === "all" ? undefined : value)
+          }
+        >
+          <SelectTrigger
+            aria-label="Filter by topic"
+            className="bg-card w-full cursor-pointer sm:ml-auto sm:w-[200px]"
           >
-            <SelectTrigger className="dark:border-almond border-almond-darker w-[200px] cursor-pointer">
-              <SelectValue placeholder="Filter by topic" />
-            </SelectTrigger>
-            <SelectContent className="bg-almond dark:bg-charcoal">
-              <SelectItem
-                value="all"
-                className="focus:bg-almond-dark dark:focus:text-charcoal cursor-pointer"
-              >
-                All Topics
+            <SelectValue placeholder="Filter by topic" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" className="cursor-pointer">
+              All topics
+            </SelectItem>
+            {uniqueTopics.map((topic) => (
+              <SelectItem key={topic} value={topic} className="cursor-pointer">
+                {topic}
               </SelectItem>
-              {uniqueTopics.map((topic) => (
-                <SelectItem
-                  key={topic}
-                  value={topic}
-                  className="focus:bg-almond-dark dark:focus:text-charcoal cursor-pointer"
-                >
-                  {topic}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
-      <div className="not-dark:border-almond-darker overflow-hidden rounded-md border p-2">
+
+      <div className="bg-card overflow-hidden rounded-xl border">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow
-                key={headerGroup.id}
-                className="not-dark:border-almond-darker hover:bg-transparent"
-              >
+              <TableRow key={headerGroup.id} className="hover:bg-transparent">
                 {headerGroup.headers.map((header) => {
+                  const sorted = header.column.getIsSorted();
                   return (
                     <TableHead
                       key={header.id}
                       colSpan={header.colSpan}
-                      style={{
-                        ...getCommonPinningStyles({ column: header.column }),
-                      }}
+                      className={header.column.columnDef.meta?.className}
+                      style={{ width: header.column.columnDef.size }}
+                      aria-sort={
+                        sorted === "asc"
+                          ? "ascending"
+                          : sorted === "desc"
+                            ? "descending"
+                            : undefined
+                      }
                     >
                       {header.isPlaceholder
                         ? null
                         : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext(),
-                          )}
+                          header.column.columnDef.header,
+                          header.getContext(),
+                        )}
                     </TableHead>
                   );
                 })}
@@ -158,77 +154,51 @@ export function DataTable<TData, TValue>({
             ))}
           </TableHeader>
           <TableBody>
-            {table.getRowModel().rows?.length ? (
+            {table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => (
                 <TableRow
                   key={row.id}
-                  data-state={row.getIsSelected() && "selected"}
-                  onClick={() => {
-                    const rowData = row.original as Problem;
-                    handleRowClick(rowData.slug, rowData.name);
-                  }}
-                  className="dark:bg-charcoal hover:bg-almond-dark dark:hover:bg-almond-dark dark:hover:text-charcoal cursor-pointer border-none"
+                  className="hover:bg-accent/60 focus-within:bg-accent/60 relative transition-colors duration-(--duration-press)"
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell
                       key={cell.id}
-                      style={{
-                        ...getCommonPinningStyles({ column: cell.column }),
-                      }}
-                    >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
+                      className={cn(
+                        "py-3",
+                        cell.column.columnDef.meta?.className,
                       )}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}
                 </TableRow>
               ))
             ) : (
-              <TableRow>
+              <TableRow className="hover:bg-transparent">
                 <TableCell
-                  colSpan={table.getAllColumns().length}
-                  className="h-24 text-center"
+                  colSpan={table.getVisibleLeafColumns().length}
+                  className="h-28 text-center"
                 >
-                  No results.
+                  <p className="text-muted-foreground text-sm">
+                    No problems match your filters.
+                  </p>
+                  {hasFilters && (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      onClick={() => table.resetColumnFilters()}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
+
       <DataTablePagination table={table} />
     </div>
   );
-}
-
-export function getCommonPinningStyles<TData>({
-  column,
-  withBorder = false,
-}: {
-  column: Column<TData>;
-  withBorder?: boolean;
-}): React.CSSProperties {
-  const isPinned = column.getIsPinned();
-  const isLastLeftPinnedColumn =
-    isPinned === "left" && column.getIsLastColumn("left");
-  const isFirstRightPinnedColumn =
-    isPinned === "right" && column.getIsFirstColumn("right");
-
-  return {
-    boxShadow: withBorder
-      ? isLastLeftPinnedColumn
-        ? "-4px 0 4px -4px hsl(var(--border)) inset"
-        : isFirstRightPinnedColumn
-          ? "4px 0 4px -4px hsl(var(--border)) inset"
-          : undefined
-      : undefined,
-    left: isPinned === "left" ? `${column.getStart("left")}px` : undefined,
-    right: isPinned === "right" ? `${column.getAfter("right")}px` : undefined,
-    opacity: isPinned ? 0.97 : 1,
-    position: isPinned ? "sticky" : "relative",
-    background: isPinned ? "hsl(var(--background))" : "hsl(var(--background))",
-    width: column.getSize(),
-    zIndex: isPinned ? 1 : 0,
-  };
 }

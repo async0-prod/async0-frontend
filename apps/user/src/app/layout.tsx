@@ -1,19 +1,8 @@
 import type { Metadata } from "next";
-import { Urbanist, Ephesis } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { PublicEnvScript } from "next-runtime-env";
-
-const urbanist = Urbanist({
-  variable: "--font-urbanist",
-  subsets: ["latin"],
-});
-
-const ephesis = Ephesis({
-  variable: "--font-ephesis",
-  subsets: ["latin"],
-  weight: ["400"],
-});
+import { ephesis, firaCode, urbanist } from "./fonts";
 
 export const metadata: Metadata = {
   title: "async0 - JavaScript Algorithms & Data Structures",
@@ -26,14 +15,16 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${urbanist.variable} ${ephesis.variable} ${firaCode.variable}`}
+    >
       <head>
         <meta name="view-transition" content="same-origin" />
         <PublicEnvScript />
       </head>
-      <body
-        className={` ${urbanist.variable} ${ephesis.variable} bg-almond dark:bg-charcoal font-urbanist selection:bg-charcoal selection:text-almond dark:selection:bg-almond dark:selection:text-charcoal antialiased`}
-      >
+      <body className="selection:bg-foreground selection:text-background font-sans antialiased">
         <Providers>{children}</Providers>
       </body>
     </html>

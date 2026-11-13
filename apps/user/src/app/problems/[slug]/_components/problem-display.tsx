@@ -1,19 +1,18 @@
 "use client";
 
+import { FileText, History, Lightbulb } from "lucide-react";
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  CodeXml,
-  FolderOpen,
-  Lightbulb,
-  // MessageCircle,
-  // NotebookText,
-} from "lucide-react";
-import SolutionInfoCard from "./solution-info-card";
-import { motion } from "motion/react";
+import type { CodeSubmitResult, Problem } from "@/lib/types";
 import ProblemInfoCard from "./problem-info-card";
-import { CodeSubmitResult, Problem } from "@/lib/types";
+import SolutionInfoCard from "./solution-info-card";
 import SubmissionInfoCard from "./submission-info-card";
-// import UserNotes from "./UserNotes";
+
+const TABS = [
+  { value: "problem", icon: FileText, label: "Problem" },
+  { value: "solution", icon: Lightbulb, label: "Solutions" },
+  { value: "submission", icon: History, label: "Submissions" },
+] as const;
 
 export default function ProblemDisplay({
   problem,
@@ -27,37 +26,21 @@ export default function ProblemDisplay({
   problemSubmitResult: CodeSubmitResult | null;
 }) {
   return (
-    <Tabs defaultValue="problem" className="w-full px-6">
-      <TabsList className="grid w-full grid-cols-3 bg-transparent">
-        {[
-          { value: "problem", icon: CodeXml, label: "Problem" },
-          { value: "solution", icon: Lightbulb, label: "Solutions" },
-          { value: "submission", icon: FolderOpen, label: "Submissions" },
-          // { value: "notes", icon: NotebookText, label: "Notes" },
-          // { value: "ai", icon: MessageCircle, label: "Ask AI" },
-        ].map(({ value, icon: Icon, label }) => (
+    <Tabs defaultValue="problem" className="gap-0">
+      <TabsList className="bg-card/90 supports-[backdrop-filter]:bg-card/75 sticky top-0 z-10 h-11 w-full justify-start gap-1 rounded-none border-b p-0 px-2 backdrop-blur-sm">
+        {TABS.map(({ value, icon: Icon, label }) => (
           <TabsTrigger
             key={value}
             value={value}
-            className="@container border-none"
+            className="data-[state=active]:border-foreground h-full flex-none rounded-none border-0 border-b-2 border-transparent px-2.5 data-[state=active]:bg-transparent data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent"
           >
-            <motion.div
-              layout
-              className="flex items-center gap-1 overflow-hidden"
-            >
-              <Icon className="h-3.5 w-3.5 flex-shrink-0" />
-              <motion.span
-                layout
-                className="max-w-0 overflow-hidden opacity-0 transition-[max-width,opacity] duration-300 ease-in-out @[6rem]:opacity-100 @[8rem]:max-w-[100px]"
-              >
-                {label}
-              </motion.span>
-            </motion.div>
+            <Icon aria-hidden />
+            {label}
           </TabsTrigger>
         ))}
       </TabsList>
 
-      <TabsContent value="problem">
+      <TabsContent value="problem" className="p-5">
         <ProblemInfoCard
           problem={problem}
           isProblemLoading={isLoadingProblem}
@@ -66,16 +49,13 @@ export default function ProblemDisplay({
         />
       </TabsContent>
 
-      <TabsContent value="solution">
+      <TabsContent value="solution" className="p-5">
         <SolutionInfoCard problem={problem} isErrorProblem={isErrorProblem} />
       </TabsContent>
 
-      <TabsContent value="submission">
+      <TabsContent value="submission" className="p-5">
         <SubmissionInfoCard problem={problem} />
       </TabsContent>
-      {/* <TabsContent value="notes">
-        <UserNotes problem={problem} />
-      </TabsContent> */}
     </Tabs>
   );
 }
